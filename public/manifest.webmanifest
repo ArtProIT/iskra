@@ -1,0 +1,16 @@
+{
+  "name": "Искра",
+  "short_name": "Искра",
+  "description": "Русский конструктор промптов для Suno: ингредиенты, усиление и каталог тегов.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#100e0c",
+  "theme_color": "#100e0c",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
