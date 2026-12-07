@@ -1,6 +1,21 @@
-import { useRef } from "react";
-import { Check, Copy, Dices, Download, Lock, LockOpen, Shuffle, Sparkles, Undo2, Upload } from "lucide-react";
+import { useMemo, useRef } from "react";
+import {
+  BookmarkPlus,
+  Check,
+  Copy,
+  Dices,
+  Download,
+  Link2,
+  Lock,
+  LockOpen,
+  Shuffle,
+  Sparkles,
+  Trash2,
+  Undo2,
+  Upload,
+} from "lucide-react";
 import { ruLabel } from "@/lib/ru";
+import type { SavedDraft } from "@/lib/share";
 import {
   LISTS,
   SLOTS,
@@ -10,6 +25,8 @@ import {
   type Slot,
   structureByName,
 } from "@/lib/spark";
+
+const ORDERED_SLOTS = new Set<Slot>(["tempo", "era"]);
 
 type Props = {
   idea: Idea;
@@ -36,6 +53,11 @@ type Props = {
   onExport: () => void;
   onImport: (file: File) => void;
   onSendTags: () => void;
+  drafts: SavedDraft[];
+  onSaveDraft: () => void;
+  onLoadDraft: (draft: SavedDraft) => void;
+  onDeleteDraft: (id: string) => void;
+  onShare: () => void;
 };
 
 function CopyButton({
@@ -74,6 +96,24 @@ export function SparkPanel(props: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const structure = structureByName(props.idea.structureName);
   const show = (value: string) => (props.lang === "ru" ? ruLabel(value) : value);
+
+  const sortedLists = useMemo(() => {
+    const locale = props.lang === "ru" ? "ru" : "en";
+    const result = {} as Record<Slot, readonly string[]>;
+    for (const slot of SLOTS) {
+      const list = LISTS[slot.id];
+      if (ORDERED_SLOTS.has(slot.id)) {
+        result[slot.id] = list;
+      } else {
+        result[slot.id] = [...list].sort((a, b) => {
+          const la = props.lang === "ru" ? ruLabel(a) : a;
+          const lb = props.lang === "ru" ? ruLabel(b) : b;
+          return la.localeCompare(lb, locale, { sensitivity: "base" });
+        });
+      }
+    }
+    return result;
+  }, [props.lang]);
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-16 sm:px-6">
@@ -126,7 +166,8 @@ export function SparkPanel(props: Props) {
           {SLOTS.map((slot) => {
             const value = props.idea[slot.id];
             const locked = Boolean(props.locks[slot.id]);
-            const options = LISTS[slot.id].includes(value) ? LISTS[slot.id] : [value, ...LISTS[slot.id]];
+            const base = sortedLists[slot.id];
+            const options = base.includes(value) ? base : [value, ...base];
             return (
               <article
                 key={slot.id}
@@ -288,35 +329,92 @@ export function SparkPanel(props: Props) {
         </div>
       </section>
 
-      <section className="flex flex-wrap items-center gap-2 rounded-card border border-line bg-surface p-4">
-        <p className="mr-auto text-sm text-muted">Настройка — это жанр, замки, черновик и уже добавленные детали. Файл открывается на любом устройстве.</p>
-        <button
-          type="button"
-          onClick={props.onExport}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold"
-        >
-          <Download className="size-4" />
-          Скачать
-        </button>
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold"
-        >
-          <Upload className="size-4" />
-          Открыть
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) props.onImport(file);
-            event.target.value = "";
-          }}
-        />
+      <section className="rounded-card border border-line bg-surface p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="mr-auto">
+            <p className="text-xs font-bold tracking-widest text-muted uppercase">Библиотека и шаринг</p>
+            <p className="mt-1 text-sm text-muted">Сохраняйте удачные заготовки в браузере, делитесь ссылкой или скачивайте JSON-файл.</p>
+          </div>
+          <button
+            type="button"
+            onClick={props.onSaveDraft}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-ink"
+          >
+            <BookmarkPlus className="size-4" />
+            В черновики
+          </button>
+          <button
+            type="button"
+            onClick={props.onShare}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold"
+          >
+            <Link2 className="size-4" />
+            Ссылка
+          </button>
+          <button
+            type="button"
+            onClick={props.onExport}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold"
+          >
+            <Download className="size-4" />
+            Скачать
+          </button>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold"
+          >
+            <Upload className="size-4" />
+            Открыть
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) props.onImport(file);
+              event.target.value = "";
+            }}
+          />
+        </div>
+
+        {props.drafts.length > 0 && (
+          <div className="mt-4 border-t border-line pt-4">
+            <p className="text-xs font-bold tracking-widest text-muted uppercase">
+              Сохранённые черновики ({props.drafts.length})
+            </p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {props.drafts.map((draft) => (
+                <div
+                  key={draft.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-line bg-bg px-3 py-2.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => props.onLoadDraft(draft)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <p className="truncate text-sm font-semibold text-fg">{draft.name}</p>
+                    <p className="truncate text-xs text-muted">
+                      {ruLabel(draft.idea.genre)} · {draft.savedAt}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => props.onDeleteDraft(draft.id)}
+                    title="Удалить черновик"
+                    aria-label={`Удалить черновик ${draft.name}`}
+                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line text-muted hover:text-accent"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

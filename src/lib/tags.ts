@@ -1,4 +1,5 @@
 import categories from "@/data/categories.json";
+import hints from "@/data/hints.json";
 import { enLabel, ruLabel, sameTag } from "@/lib/ru";
 import type { Lang } from "@/lib/spark";
 
@@ -10,7 +11,22 @@ export type TagCategory = {
   desc: string;
   kind: TagKind;
   tags: string[];
+  ordered?: boolean;
 };
+
+const HINTS: Record<string, string> = hints;
+
+export function tagHint(tag: string): string | undefined {
+  return HINTS[tag.toLowerCase()];
+}
+
+const ORDERED_NAMES = new Set([
+  "Темп и ритм",
+  "Размер и грув",
+  "Эпохи",
+  "Структура",
+  "Структура, глубже",
+]);
 
 const COPY: { name: string; desc: string }[] = [
   { name: "Основные жанры", desc: "Крупные семьи музыки." },
@@ -56,13 +72,26 @@ const COPY: { name: string; desc: string }[] = [
   { name: "Исключить", desc: "Что увести в поле исключений." },
 ];
 
-export const TAG_CATEGORIES: TagCategory[] = categories.map((category, id) => ({
-  id,
-  name: COPY[id]?.name ?? category.n.replace(/^\p{Extended_Pictographic}\s*/u, ""),
-  desc: COPY[id]?.desc ?? category.d,
-  kind: category.t === "meta" || category.t === "exclude" ? category.t : "style",
-  tags: category.tags,
-}));
+export const TAG_CATEGORIES: TagCategory[] = categories.map((category, id) => {
+  const name = COPY[id]?.name ?? category.n.replace(/^\p{Extended_Pictographic}\s*/u, "");
+  return {
+    id,
+    name,
+    desc: COPY[id]?.desc ?? category.d,
+    kind: category.t === "meta" || category.t === "exclude" ? category.t : "style",
+    tags: category.tags,
+    ordered: ORDERED_NAMES.has(name),
+  };
+});
+
+export function sortTagList(tags: string[], lang: Lang): string[] {
+  const locale = lang === "ru" ? "ru" : "en";
+  return [...tags].sort((a, b) => {
+    const la = lang === "ru" ? ruLabel(a) : a;
+    const lb = lang === "ru" ? ruLabel(b) : b;
+    return la.localeCompare(lb, locale, { sensitivity: "base" });
+  });
+}
 
 export const TAG_TOTAL = TAG_CATEGORIES.reduce((sum, category) => sum + category.tags.length, 0);
 

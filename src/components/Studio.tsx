@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { SparkPanel } from "@/components/SparkPanel";
 import { TagPanel } from "@/components/TagPanel";
+import { ruLabel } from "@/lib/ru";
+import {
+  buildShareUrl,
+  loadDrafts,
+  loadFavorites,
+  parseShareHash,
+  saveDrafts,
+  saveFavorites,
+  type Boxes,
+  type SavedDraft,
+} from "@/lib/share";
 import {
   buildComplete,
   elaborateKind,
@@ -29,8 +40,6 @@ import {
 
 const STORE_KEY = "iskra-studio-v1";
 
-type Boxes = { style: string; meta: string; exclude: string; complete: string };
-
 const EMPTY_BOXES: Boxes = {
   style: "",
   meta: "",
@@ -56,6 +65,8 @@ export function Studio() {
   const [toast, setToast] = useState<string | null>(null);
   const [styleUndoN, setStyleUndoN] = useState(0);
   const [customUndoN, setCustomUndoN] = useState(0);
+  const [drafts, setDrafts] = useState<SavedDraft[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
 
   const styleUndo = useRef<string[]>([]);
@@ -90,6 +101,23 @@ export function Studio() {
   }
 
   useEffect(() => {
+    setDrafts(loadDrafts());
+    setFavorites(loadFavorites());
+
+    const shared = parseShareHash(window.location.hash);
+    if (shared) {
+      setMode(shared.mode);
+      setLang(shared.lang);
+      if (shared.idea?.genre && shared.idea.title) setIdea(shared.idea);
+      if (shared.locks) setLocks(shared.locks);
+      if (typeof shared.styleText === "string") setStyleText(shared.styleText);
+      if (typeof shared.customText === "string") setCustomText(shared.customText);
+      if (shared.boxes) setBoxes(shared.boxes);
+      setReady(true);
+      flash("Промпт загружен из ссылки");
+      return;
+    }
+
     try {
       const raw = localStorage.getItem(STORE_KEY);
       if (raw) {
@@ -194,6 +222,85 @@ export function Studio() {
     const result = elaborateKind(kind, boxes[kind], lang);
     flash(result.message);
     writeBox(kind, result.value);
+  }
+
+  function handleToggleFavorite(tag: string, kind: TagKind) {
+    const key = `${kind}:${tag}`;
+    setFavorites((prev) => {
+      const next = prev.includes(key) ? prev.filter((item) => item !== key) : [key, ...prev];
+      saveFavorites(next);
+      return next;
+    });
+  }
+
+  function handleSaveDraft() {
+    const now = new Date();
+    const savedAt = now.toLocaleString("ru-RU", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const draft: SavedDraft = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: lang === "ru" ? ruLabel(idea.title) : idea.title,
+      savedAt,
+      mode,
+      lang,
+      idea,
+      locks,
+      styleText,
+      customText,
+      boxes,
+    };
+    setDrafts((prev) => {
+      const next = [draft, ...prev].slice(0, 40);
+      saveDrafts(next);
+      return next;
+    });
+    flash("Сохранено в черновики");
+  }
+
+  function handleLoadDraft(draft: SavedDraft) {
+    setMode(draft.mode);
+    setLang(draft.lang);
+    setIdea(draft.idea);
+    setLocks(draft.locks);
+    setStyleText(draft.styleText);
+    setCustomText(draft.customText);
+    setBoxes(draft.boxes);
+    typingStyle.current = false;
+    typingCustom.current = false;
+    flash(`Загружен черновик «${draft.name}»`);
+  }
+
+  function handleDeleteDraft(id: string) {
+    setDrafts((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      saveDrafts(next);
+      return next;
+    });
+    flash("Черновик удалён");
+  }
+
+  async function handleShare() {
+    const url = buildShareUrl({
+      v: 1,
+      mode,
+      lang,
+      idea,
+      locks,
+      styleText,
+      customText,
+      boxes,
+    });
+    try {
+      window.history.replaceState(null, "", url);
+    } catch {
+      /* ignore history restrictions */
+    }
+    await onCopy("share", url);
+    flash("Ссылка на промпт скопирована");
   }
 
   return (
@@ -330,18 +437,25 @@ export function Studio() {
               setMode("tags");
               flash("Стиль перенесён в каталог");
             }}
+            drafts={drafts}
+            onSaveDraft={handleSaveDraft}
+            onLoadDraft={handleLoadDraft}
+            onDeleteDraft={handleDeleteDraft}
+            onShare={handleShare}
           />
         ) : (
           <TagPanel
             boxes={boxes}
             lang={lang}
             copied={copied}
+            favorites={favorites}
             onBox={writeBox}
             onComplete={(value) => {
               const parsed = parseComplete(value);
               setBoxes({ ...parsed, complete: value });
             }}
             onToggle={(tag, kind) => writeBox(kind, toggleTag(tag, kind, boxes[kind], lang))}
+            onToggleFavorite={handleToggleFavorite}
             onElaborate={runElaborate}
             onElaborateAll={() => {
               let total = 0;
@@ -371,12 +485,13 @@ export function Studio() {
               writeBox(kind, "");
             }}
             onCopy={onCopy}
+            onShare={handleShare}
           />
         )}
       </main>
 
       {toast && (
-        <p className="fixed bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface px-4 py-2 text-sm shadow-lg">
+        <p className={`fixed left-1/2 z-20 -translate-x-1/2 rounded-full border border-line bg-surface px-4 py-2 text-sm shadow-lg ${mode === "tags" ? "bottom-16" : "bottom-6"}`}>
           {toast}
         </p>
       )}
