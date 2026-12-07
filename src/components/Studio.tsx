@@ -202,7 +202,12 @@ export function Studio() {
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-5 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="font-display text-2xl tracking-tight">Искра</p>
+              <div className="flex items-baseline gap-2.5">
+                <p className="font-display text-2xl tracking-tight">Искра</p>
+                <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-muted">
+                  v{__APP_VERSION__}
+                </span>
+              </div>
               <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted">
                 Конструктор промптов для Suno: карточки ингредиентов и каталог из {TAG_TOTAL.toLocaleString("ru-RU")} тегов. Подписи по-русски, в генератор по умолчанию уходит английский — так модель попадает точнее.
               </p>

@@ -22,6 +22,7 @@ const COPY: { name: string; desc: string }[] = [
   { name: "Тяжёлый метал", desc: "Самый тяжёлый край спектра." },
   { name: "Поп и инди", desc: "Хуки, мелодии и современный поп." },
   { name: "Фолк, кантри, американа", desc: "Корни, истории и акустика." },
+  { name: "Шансон и Барды", desc: "Русский шансон, авторская песня, городской романс и кабаре." },
   { name: "Джаз, блюз и госпел", desc: "Свинг, душа и дух." },
   { name: "Классика и кино", desc: "Оркестр, саундтрек, партитура." },
   { name: "Мир и регионы", desc: "Ритмы и традиции разных стран." },
@@ -167,17 +168,39 @@ export function promptToken(tag: string, kind: TagKind, lang: Lang) {
 export function tagSelected(tag: string, kind: TagKind, value: string) {
   const items = splitItems(kind, value);
   const ru = ruLabel(tag);
-  return items.some((item) => sameTag(item, tag) || sameTag(item, ru) || sameTag(enLabel(item), tag));
+  if (items.some((item) => sameTag(item, tag) || sameTag(item, ru) || sameTag(enLabel(item), tag))) {
+    return true;
+  }
+  const parts = splitItems(kind, tag);
+  if (parts.length > 1) {
+    return parts.every((part) => {
+      const partRu = ruLabel(part);
+      return items.some((item) => sameTag(item, part) || sameTag(item, partRu) || sameTag(enLabel(item), part));
+    });
+  }
+  return false;
 }
 
 export function toggleTag(tag: string, kind: TagKind, value: string, lang: Lang) {
   const items = splitItems(kind, value);
   const token = promptToken(tag, kind, lang);
+  const ru = ruLabel(tag);
   const index = items.findIndex(
-    (item) => sameTag(item, tag) || sameTag(item, token) || sameTag(item, ruLabel(tag)),
+    (item) => sameTag(item, tag) || sameTag(item, token) || sameTag(item, ru),
   );
-  if (index >= 0) items.splice(index, 1);
-  else items.push(token);
+  if (index >= 0) {
+    items.splice(index, 1);
+    return joinItems(kind, items);
+  }
+  const parts = splitItems(kind, tag);
+  if (parts.length > 1 && tagSelected(tag, kind, value)) {
+    const remaining = items.filter(
+      (item) =>
+        !parts.some((part) => sameTag(item, part) || sameTag(item, ruLabel(part)) || sameTag(enLabel(item), part)),
+    );
+    return joinItems(kind, remaining);
+  }
+  items.push(token);
   return joinItems(kind, items);
 }
 
